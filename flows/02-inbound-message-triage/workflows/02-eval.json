@@ -1,0 +1,424 @@
+{
+  "name": "02-eval",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "109eb0be-1032-462b-a8b7-351ac342ff20",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "eval_set",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "085477a5-37f9-4634-800e-41269e790d4b",
+      "name": "Read eval set",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "CREDENTIAL_ID",
+          "name": "CREDENTIAL_NAME"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Only the message text goes to the classifier. The expected labels stay behind.\nreturn { json: {\n  message_id: $json.case_id,\n  received_at: new Date().toISOString(),\n  name: 'Eval case',\n  email: 'eval@example.com',\n  message: String($json.message ?? '')\n}};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "28474e7c-0a96-4ecb-8a85-02fd26e7351b",
+      "name": "Prepare cases"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "CLASSIFIER_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        672,
+        0
+      ],
+      "id": "a145be95-db2c-4c46-93b0-7f2bafde5913",
+      "name": "Classify cases"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Compares the classifier output with the human labels, case by case\nconst RUN_ID = 'run-' + new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', 'h');\n\nconst labels = {};\nfor (const it of $('Read eval set').all()) {\n  labels[String(it.json.case_id).trim()] = it.json;\n}\n\nreturn $input.all().map(it => {\n  const r = it.json;\n  const exp = labels[r.message_id];\n  if (!exp || !exp.expected_intent || !exp.expected_urgency) {\n    throw new Error('Missing label for case ' + r.message_id);\n  }\n  const expIntent = String(exp.expected_intent).trim();\n  const expUrgency = String(exp.expected_urgency).trim();\n  return { json: {\n    run_id: RUN_ID,\n    case_id: r.message_id,\n    expected_intent: expIntent,\n    predicted_intent: r.intent,\n    intent_ok: r.intent !== '' && r.intent === expIntent,\n    expected_urgency: expUrgency,\n    predicted_urgency: r.urgency,\n    urgency_ok: r.urgency !== '' && r.urgency === expUrgency,\n    confidence: r.confidence,\n    status: r.status\n  }};\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "3a86acd2-e558-4b98-9947-4f629e18a554",
+      "name": "Score cases"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "eval_results",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expected_intent",
+              "displayName": "expected_intent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "predicted_intent",
+              "displayName": "predicted_intent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "intent_ok",
+              "displayName": "intent_ok",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expected_urgency",
+              "displayName": "expected_urgency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "predicted_urgency",
+              "displayName": "predicted_urgency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "urgency_ok",
+              "displayName": "urgency_ok",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1136,
+        -80
+      ],
+      "id": "4d4ec566-5d7f-4ac7-b24f-ce33b3567ee5",
+      "name": "Save results",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "CREDENTIAL_ID",
+          "name": "CREDENTIAL_NAME"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One summary row per evaluation run\nconst rows = $input.all().map(i => i.json);\nconst n = rows.length;\nconst ratio = (num, den) => den === 0 ? '' : Math.round((num / den) * 10000) / 10000;\n\nconst highCases = rows.filter(r => r.expected_urgency === 'high');\nconst highCaught = highCases.filter(r => r.predicted_urgency === 'high').length;\n\nreturn [{ json: {\n  run_id: rows[0]?.run_id ?? '',\n  run_at: new Date().toISOString(),\n  n_cases: n,\n  intent_accuracy: ratio(rows.filter(r => r.intent_ok).length, n),\n  urgency_accuracy: ratio(rows.filter(r => r.urgency_ok).length, n),\n  high_urgency_recall: ratio(highCaught, highCases.length),\n  manual_review_rate: ratio(rows.filter(r => r.status === 'manual_review').length, n)\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        80
+      ],
+      "id": "1edbc949-d6fc-4f98-a928-d39b8efaf45e",
+      "name": "Summarize"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "eval_summary",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "run_at",
+              "displayName": "run_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "n_cases",
+              "displayName": "n_cases",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "intent_accuracy",
+              "displayName": "intent_accuracy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "urgency_accuracy",
+              "displayName": "urgency_accuracy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "high_urgency_recall",
+              "displayName": "high_urgency_recall",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "manual_review_rate",
+              "displayName": "manual_review_rate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1360,
+        80
+      ],
+      "id": "bb661a07-eb36-4ed3-b5e2-91eecd98f077",
+      "name": "Save summary",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "CREDENTIAL_ID",
+          "name": "CREDENTIAL_NAME"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Read eval set",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read eval set": {
+      "main": [
+        [
+          {
+            "node": "Prepare cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare cases": {
+      "main": [
+        [
+          {
+            "node": "Classify cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify cases": {
+      "main": [
+        [
+          {
+            "node": "Score cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score cases": {
+      "main": [
+        [
+          {
+            "node": "Save results",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize": {
+      "main": [
+        [
+          {
+            "node": "Save summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
